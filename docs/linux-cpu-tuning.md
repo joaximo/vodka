@@ -5,6 +5,26 @@ This fork's branch `cpu-wine-tuning` targets the case where the layer runs under
 and the game is CPU-bound: frame rate falls as draws per frame rise
 (about 58 fps below 3k draws, 51 at 5–7k, 44–46 above 7k; `linux/fps-summary.py` on stock v0.7.3 logs).
 
+## Measured (same scene, 12-minute runs through `games-test`, `linux/fps-summary.py --min-draws 3000`)
+
+| Build / settings | median fps | 10th pct | worst 5 s | fit at 8k draws |
+|---|---|---|---|---|
+| stock v0.7.3 | 47.4 | 36.3 | 12.9 | 43.2 |
+| this branch, 6 translators (before the Wine default) | 46.2 | 38.4 | 21.9 | 46.1 |
+| this branch + `LARP_THIN_THREADS=4` | 51.1 | 42.7 | 38.9 | 48.2 |
+| this branch + 4 translators + `LARP_SUBRENDER_WORKERS=5` | 49.3 | 42.4 | 39.4 | 46.5 |
+| this branch + `LARP_THIN_THREADS=3` | 51.3 | 41.6 | 36.8 | 47.2 |
+| **this branch, defaults (4 translators under Wine)** | **51.9** | **42.1** | **40.6** | **48.3** |
+
+The run-level median of the second row is lower because that run spent more time in heavier scenes. Compared at
+equal draw counts it is about 6% faster than stock.
+
+A system-wide `perf` profile during gameplay shows all 12 hardware threads busy (idle about 1.5%). The layer itself
+takes about 31% of all CPU samples, and the 4 translators run at about 70% of a core each. On this CPU, then, any
+CPU time the layer saves goes back to the title. To profile, run `sudo sysctl kernel.perf_event_paranoid=-1`, then
+`perf record -a -F 199`. Map instruction pointers in `[0x140000000, +SizeOfImage)` to `vodka.exe`, and resolve them
+with `llvm-symbolizer --obj=vodka.exe`, which reads the PDB beside it.
+
 ## What changed in code
 
 | Change | Where | Why |
@@ -16,6 +36,7 @@ and the game is CPU-bound: frame rate falls as draws per frame rise
 | XMA decoder threads park until woken when their partition has no enabled voice | `larp-hle/src/modules/audio.rs` | Two TIME_CRITICAL threads woke 500×/s each and locked every slot even in silence. Only `enable` creates a voice, and it unparks the owner. |
 | `TARGETS_AT` is an `RwLock` (was `Mutex`) | `larp-gpu/src/resource.rs` | Every translator reads it for each placed texture view (`alias_of`). Only target creation and release write it. |
 | `CopyDescriptors` reads ranges in place (no two `Vec`s per call) | `larp-gpu/src/descriptor.rs` | This runs on the title's threads. |
+| Under Wine, list translators default to a third of the logical processors (4 on 12 threads; was half, 6) | `larp-gpu/src/list/thin.rs` | Measured above. `LARP_THIN_THREADS` still overrides. |
 | `[profile.local]` (`codegen-units = 1`) and `VODKA_PROFILE` in `linux/build.sh` | `Cargo.toml`, `linux/build.sh` | Machine-tuned local builds. |
 
 ## Environment to A/B in the bottle (no rebuild needed)
