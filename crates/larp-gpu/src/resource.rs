@@ -414,14 +414,14 @@ pub(crate) fn twin_resource<'a>(
     if this.is_null() {
         return None;
     }
-    let (_, twin) = hosted(this, true)?;
+    let (_, twin) = hosted_ref(this, true)?;
     #[cfg(feature = "diagnostics")]
-    if let Some(t) = &twin {
+    if let Some(t) = twin {
         t.asked[0].store(true, std::sync::atomic::Ordering::Relaxed);
     }
-    // SAFETY: as in `host_resource`: the twin lives as long as the host
-    // copy, which a depth texture keeps until the title releases it.
-    twin.map(|t| unsafe { &*std::ptr::from_ref(&t.colour.texture) })
+    // The twin lives as long as the host copy, which a depth texture keeps
+    // until the title releases it.
+    twin.as_ref().map(|t| &t.colour.texture)
 }
 
 /// The texture of the twin of the depth plane of `this`, a depth texture
@@ -432,16 +432,13 @@ pub(crate) fn twin_plane_resource<'a>(
     if this.is_null() {
         return None;
     }
-    let (_, twin) = hosted(this, true)?;
-    let twin = twin?;
+    let (_, twin) = hosted_ref(this, true)?;
+    let twin = twin.as_ref()?;
     #[cfg(feature = "diagnostics")]
     if twin.plane.is_some() {
         twin.asked[1].store(true, std::sync::atomic::Ordering::Relaxed);
     }
-    // SAFETY: as in `twin_resource`.
-    twin.plane
-        .as_ref()
-        .map(|p| unsafe { &*std::ptr::from_ref(&p.texture) })
+    twin.plane.as_ref().map(|p| &p.texture)
 }
 
 /// The colour twin for a texture described by `desc` whose host copy is
@@ -1534,6 +1531,28 @@ pub(crate) fn host_waits(this: This) -> bool {
 
 /// The host side of title texture `this`: made now if it is not there and
 /// `make` says so. `None` for buffers and for textures the host refuses.
+/// [`hosted`] by reference: the made pair lives in the resource's
+/// `OnceLock` until the title releases it, so the hot path returns it
+/// without cloning (and dropping) two shared `Arc`s, whose counts every
+/// translator would otherwise bounce between cores per view.
+fn hosted_ref<'a>(this: This, make: bool) -> Option<&'a Made> {
+    let r = resource(this);
+    if r.desc.dimension == BUFFER {
+        return None;
+    }
+    let made = match r.host.made.get() {
+        Some(m) => m,
+        None => {
+            // First use: made (and set) under the make lock, once.
+            hosted(this, make)?;
+            r.host.made.get()?
+        }
+    };
+    // SAFETY: as in `host_resource`: the resource keeps its made pair
+    // until the title releases it; callers hold the resource that long.
+    Some(unsafe { &*std::ptr::from_ref(made) })
+}
+
 fn hosted(this: This, make: bool) -> Option<Made> {
     use std::sync::atomic::Ordering::Relaxed;
     let r = resource(this);
@@ -2108,10 +2127,8 @@ pub(crate) fn host_resource<'a>(
     if this.is_null() {
         return None;
     }
-    let (host, _) = hosted(this, true)?;
-    // SAFETY: the resource holds the host copy until the title releases it
-    // (lists and slots that name the texture hold it past that).
-    Some(unsafe { &*std::ptr::from_ref(&host.texture) })
+    let (host, _) = hosted_ref(this, true)?;
+    Some(&host.texture)
 }
 
 /// A title texture's host copy, shared, for a list to hold.
@@ -2159,6 +2176,14 @@ pub(crate) fn host_side(this: This) -> Option<Made> {
         return None;
     }
     hosted(this, true)
+}
+
+/// [`host_side`] by reference, for uses that only look (no `Arc` traffic).
+pub(crate) fn host_side_ref<'a>(this: This) -> Option<&'a Made> {
+    if this.is_null() {
+        return None;
+    }
+    hosted_ref(this, true)
 }
 
 /// Whether the host wrote texture `this` by a copy or resolve
