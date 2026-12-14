@@ -259,6 +259,19 @@ mod pgo_dump {
     unsafe extern "C" {
         fn __llvm_profile_reset_counters();
         fn __llvm_profile_write_file() -> i32;
+        fn __llvm_profile_get_filename() -> *const std::ffi::c_char;
+    }
+
+    /// The file the profile runtime will write (after `%p` and friends).
+    fn filename() -> String {
+        // SAFETY: the runtime returns a NUL-terminated string it owns, or null.
+        unsafe {
+            let p = __llvm_profile_get_filename();
+            if p.is_null() {
+                return String::new();
+            }
+            std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned()
+        }
     }
 
     fn secs(name: &str, default: u64) -> u64 {
@@ -292,10 +305,16 @@ mod pgo_dump {
                 // repeated writes of the same counters more than once.
                 // SAFETY: as above.
                 let rc = unsafe { __llvm_profile_write_file() };
+                let file = filename();
                 if rc == 0 {
-                    tracing::info!("pgo: profile written");
+                    tracing::info!(file, "pgo: profile written");
                 } else {
-                    tracing::error!(rc, "pgo: profile write failed");
+                    let os = std::io::Error::last_os_error();
+                    // Can this process create a file there at all?
+                    let probe = format!("{file}.probe");
+                    let made = std::fs::write(&probe, b"probe").map(|()| "ok".to_owned());
+                    let probe_result = made.unwrap_or_else(|e| e.to_string());
+                    tracing::error!(rc, file, %os, probe, probe_result, "pgo: profile write failed");
                 }
             });
         if let Err(e) = spawned {
