@@ -41,6 +41,15 @@ def summarise(path, min_draws):
         f"   intervals {len(rows)}  fps median {statistics.median(fps):.1f}  "
         f"p10 {pct(fps, 10):.1f}  min {min(fps):.1f}  preparing median {statistics.median(prep):.2f} ms"
     )
+    # Frame time against draws: compares runs whose scenes spent different time at each load.
+    xs = [r[2] / 1000 for r in rows]
+    ys = [1000 / r[0] for r in rows]
+    if len(rows) >= 10 and len(set(xs)) > 1:
+        mx, my = statistics.mean(xs), statistics.mean(ys)
+        slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+        base = my - slope * mx
+        at = "  ".join(f"{k}k: {1000 / (base + k * slope):.1f} fps" for k in (4, 6, 8))
+        print(f"   fit: {base:.2f} ms + {slope:.2f} ms per 1k draws  ->  {at}")
     for lo, hi in BANDS:
         band = [r[0] for r in rows if lo <= r[2] < hi]
         if band:
