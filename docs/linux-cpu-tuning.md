@@ -39,10 +39,26 @@ Tools around the game:
   cap only matters in light scenes. Raising it gives more fps there and more CPU load everywhere.
 - Keep `LARP_CARD_TIMES` and `LARP_THIN_TRACE_MS` off outside measurements: they add clock reads to hot paths.
 
+## Testing in the bottle (this tower)
+
+`/srv/games-incoming/.tools/vodka.bat` was changed for testing (the original is saved as `vodka.bat.before-dev`):
+
+- On every start it copies `.tools\Vodka-dev\vodka.exe` to `C:\Vodka\vodka.exe` if that file exists, and the stock
+  `.tools\Vodka\vodka.exe` otherwise. Delete or rename `Vodka-dev` to go back to stock.
+- It reads `NAME=value` lines from `.tools\vodka-tune.txt` (`#` comments a line out), so `LARP_*` settings can be
+  tried with no rebuild and without editing the bottle.
+
+The first line of `Vodka/play.log` says which build ran (`VODKA-BUILD-ID:cpuwine-<commit>` for this branch).
+For unattended runs, `games-test` takes a `.test-request` and puts the log in `/srv/games-installed/tests/<id>/`.
+Use keys only, because a `click=` killed the headless X server once. Reaching gameplay past the account screen is hit or miss,
+so check that `fps-summary.py` finds gameplay intervals before comparing two runs.
+
 ## Building on Linux
 
 Building needs `rustup` (toolchain from `rust-toolchain.toml` plus the `x86_64-pc-windows-msvc` target),
-`cargo-xwin`, LLVM (`clang-cl`, `llvm-lib`, `lld-link`) and DXC. See `linux/README.md`. For a binary only
+`cargo-xwin`, LLVM 19 or newer (`clang-cl`, `llvm-lib`, `lld-link`, `llvm-ar`; the MSVC headers reject older clang) and DXC.
+See `linux/README.md`. On this tower they are installed under `~/.cargo` and `~/.local/opt`, with links in `~/.local/bin`
+(LLVM 23.1.7 from the official release, DXC v1.8.2505.1), so run `export PATH=$HOME/.local/bin:$HOME/.cargo/bin:$PATH` first. For a binary only
 for this machine:
 
 ```sh
