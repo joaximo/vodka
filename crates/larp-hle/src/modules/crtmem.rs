@@ -4,7 +4,8 @@
 //! stores for copies, and 32 bytes per iteration for fills. A `perf` profile of
 //! gameplay showed the title's job threads spending 2 to 9% of their time there.
 //! The AVX2 versions in [`ops`] copy 1.4 to 2.5 times as fast for blocks up to
-//! 16 KiB, measured on a Ryzen 5 7600X. `LARP_CRT_MEM=0` keeps the host's.
+//! 16 KiB, measured on a Ryzen 5 7600X. Opt-in with `LARP_CRT_MEM=1`. A 12-minute gameplay run with it
+//! on showed no fps change beyond run-to-run noise (about +-2 fps), so the host's stays the default.
 //!
 //! `memcpy` is `memmove` here, as on the console and with MSVC's CRT: a title
 //! can depend on overlapping copies coming out right.
@@ -35,7 +36,7 @@ extern "C" fn memset(dst: *mut c_void, c: i32, n: usize) -> *mut c_void {
 }
 
 fn enabled() -> bool {
-    !matches!(std::env::var("LARP_CRT_MEM").ok().as_deref().map(str::trim), Some("0" | "off" | "OFF"))
+    matches!(std::env::var("LARP_CRT_MEM").ok().as_deref().map(str::trim), Some("1" | "on" | "ON"))
         && std::arch::is_x86_feature_detected!("avx2")
 }
 

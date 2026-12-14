@@ -37,6 +37,7 @@ with `llvm-symbolizer --obj=vodka.exe`, which reads the PDB beside it.
 | `TARGETS_AT` is an `RwLock` (was `Mutex`) | `larp-gpu/src/resource.rs` | Every translator reads it for each placed texture view (`alias_of`). Only target creation and release write it. |
 | `CopyDescriptors` reads ranges in place (no two `Vec`s per call) | `larp-gpu/src/descriptor.rs` | This runs on the title's threads. |
 | Under Wine, list translators default to a third of the logical processors (4 on 12 threads; was half, 6) | `larp-gpu/src/list/thin.rs` | Measured above. `LARP_THIN_THREADS` still overrides. |
+| Opt-in `LARP_CRT_MEM=1`: AVX2 `memcpy`/`memmove`/`memset` for the title's CRT imports | `larp-hle/src/modules/crtmem.rs` | The perf profile put game job threads at 2–9% in Wine's SSE2 copy loops. AVX2 is 1.4–2.5× faster up to 16 KiB. One gameplay run showed no fps change beyond noise, so it is off by default. Tested natively over 345k cases against `std`. |
 | `[profile.local]` (`codegen-units = 1`) and `VODKA_PROFILE` in `linux/build.sh` | `Cargo.toml`, `linux/build.sh` | Machine-tuned local builds. |
 
 ## Environment to A/B in the bottle (no rebuild needed)
