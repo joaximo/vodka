@@ -1,0 +1,62 @@
+# CPU tuning on Linux (Wine/Proton), 6-core/12-thread CPUs
+
+This fork's branch `cpu-wine-tuning` targets the case where the layer runs under Wine on a
+6C/12T CPU (measured rig: Ryzen 5 7600X, RX 7900 XT, Soda/Wine runner with fsync, vkd3d-proton)
+and the game is CPU-bound: frame rate falls as draws per frame rise
+(about 58 fps below 3k draws, 51 at 5–7k, 44–46 above 7k; `linux/fps-summary.py` on stock v0.7.3 logs).
+
+## What changed in code
+
+| Change | Where | Why |
+|---|---|---|
+| `host::short_sleep`: a non-alertable `NtDelayExecution` under Wine | `larp-gpu/src/host.rs` | On Windows, `std::thread::sleep` creates, sets, waits on and closes a high-resolution waitable timer each call. Under Wine, each of those is a wineserver round trip, and that single server thread also serves the title's own synchronisation. |
+| The queue value-watch poll (every 100 µs while a queue stands at a memory wait) uses `short_sleep` | `larp-gpu/src/queue.rs` | This removes up to ~40k wineserver requests/s while a queue waits on title memory. |
+| Frame-cap wait: `short_sleep` plus a 250 µs spin tail under Wine (was 1.5 ms); `LARP_FRAME_SPIN_US` overrides it | `larp-gpu/src/frame.rs` | Wine's in-process sleep overshoots by tens of µs, so 1.5 ms of spinning per frame was wasted on a core. Windows behaviour is unchanged. |
+| List translators default to `LARP_THIN_PRIORITY=normal` under Wine | `larp-gpu/src/list/thin.rs` | Every demand boost and reset is a `SetThreadPriority` server call. Wine does not renice without extra rights, so the boost changed nothing on the Linux scheduler. An explicit `LARP_THIN_PRIORITY` still wins. |
+| XMA decoder threads park until woken when their partition has no enabled voice | `larp-hle/src/modules/audio.rs` | Two TIME_CRITICAL threads woke 500×/s each and locked every slot even in silence. Only `enable` creates a voice, and it unparks the owner. |
+| `TARGETS_AT` is an `RwLock` (was `Mutex`) | `larp-gpu/src/resource.rs` | Every translator reads it for each placed texture view (`alias_of`). Only target creation and release write it. |
+| `CopyDescriptors` reads ranges in place (no two `Vec`s per call) | `larp-gpu/src/descriptor.rs` | This runs on the title's threads. |
+| `[profile.local]` (`codegen-units = 1`) and `VODKA_PROFILE` in `linux/build.sh` | `Cargo.toml`, `linux/build.sh` | Machine-tuned local builds. |
+
+## Environment to A/B in the bottle (no rebuild needed)
+
+Add these to the bottle's environment variables one group at a time. Play the same route for at least
+3 minutes, then compare with `python3 linux/fps-summary.py old/Vodka_play.log new/Vodka_play.log`.
+
+1. `LARP_THIN_PRIORITY=0`: the same as the code change above, usable on the stock build.
+2. `LARP_THIN_THREADS=4` (default 6 here). Six translators plus six recording threads already fill
+   all 12 hardware threads before the title's job threads, vkd3d-proton's submit threads, audio and
+   streaming. Try 4, then 5.
+3. `LARP_SUBRENDER_WORKERS=5` (default 6 here). 5 is the title's own count and keeps its async-compute
+   path on, which RDNA3 handles well.
+4. `LARP_AUDIO_LOGICAL_CAP=8`: 2 APU + 1 DSP workers instead of 3 + 1.
+
+Tools around the game:
+
+- Enable **gamemode** in the bottle (it is off). With the `performance` governor already set, its gains
+  are the CPU and I/O priority and the scheduler tweaks it applies to the game process.
+- `frame_rate=60` in `settings.ini` caps the title at 60 real frames. Below the cap the game is CPU-bound, so the
+  cap only matters in light scenes. Raising it gives more fps there and more CPU load everywhere.
+- Keep `LARP_CARD_TIMES` and `LARP_THIN_TRACE_MS` off outside measurements: they add clock reads to hot paths.
+
+## Building on Linux
+
+Building needs `rustup` (toolchain from `rust-toolchain.toml` plus the `x86_64-pc-windows-msvc` target),
+`cargo-xwin`, LLVM (`clang-cl`, `llvm-lib`, `lld-link`) and DXC. See `linux/README.md`. For a binary only
+for this machine:
+
+```sh
+RUSTFLAGS="-C target-cpu=znver4" VODKA_PROFILE=local bash linux/build.sh
+```
+
+The output is `target/x86_64-pc-windows-msvc/local/vodka.exe`. The znver4 binary will not start on CPUs older than Zen 4.
+
+## Not done yet (measure first)
+
+- Delayed `XTaskQueueSubmitDelayedCallback` spawns one OS thread per call (`larp-hle/src/modules/xasync.rs`).
+  Under Wine that costs hundreds of µs. A single timer thread would fix it if the title calls this per frame.
+- Parallel CPU detile spawns up to 3 scoped threads per mip of 16 MiB or more (`larp-formats/src/texture.rs`).
+  A persistent pool would avoid thread creation during driving bursts.
+- Per-draw `Arc` clone/drop pairs in texture lookups (`resource.rs` `hosted`), and the per-draw deferred mutex
+  for refresh requests (`shadow.rs` → `host.rs`). These are cache-line traffic between translators.
+- PGO (`-Cprofile-generate` / `-Cprofile-use`): typically 5–15% on branchy translator code.
