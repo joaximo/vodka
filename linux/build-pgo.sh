@@ -56,7 +56,7 @@ case $1 in
         [[ -f $profdata ]] || { echo "Missing $profdata: run merge first." >&2; exit 1; }
         export CARGO_TARGET_DIR=$root/target-pgo-use
         export VODKA_BUILD_ID=${VODKA_BUILD_ID:-pgo-$commit}
-        RUSTFLAGS="$base -Cprofile-use=$profdata -Cllvm-args=-pgo-warn-mismatch" \
+        RUSTFLAGS="$base -Cprofile-use=$profdata" \
             cargo xwin build --locked --release --target "$target" -p larp
         echo "Built $CARGO_TARGET_DIR/$target/release/vodka.exe ($VODKA_BUILD_ID)"
         ;;

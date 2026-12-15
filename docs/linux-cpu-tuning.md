@@ -89,12 +89,9 @@ RUSTFLAGS="-C target-cpu=znver4" VODKA_PROFILE=local bash linux/build.sh
 
 The output is `target/x86_64-pc-windows-msvc/local/vodka.exe`. The znver4 binary will not start on CPUs older than Zen 4.
 
-## Not done yet (measure first)
+## Not done yet
 
-- Delayed `XTaskQueueSubmitDelayedCallback` spawns one OS thread per call (`larp-hle/src/modules/xasync.rs`).
-  Under Wine that costs hundreds of µs. A single timer thread would fix it if the title calls this per frame.
-- Parallel CPU detile spawns up to 3 scoped threads per mip of 16 MiB or more (`larp-formats/src/texture.rs`).
-  A persistent pool would avoid thread creation during driving bursts.
-- Per-draw `Arc` clone/drop pairs in texture lookups (`resource.rs` `hosted`), and the per-draw deferred mutex
-  for refresh requests (`shadow.rs` → `host.rs`). These are cache-line traffic between translators.
-- PGO (`-Cprofile-generate` / `-Cprofile-use`): typically 5–15% on branchy translator code.
+Proposals, with evidence and fix sketches, are in [`optimisations/`](optimisations/README.md). Two
+earlier notes here were checked and dropped: `XTaskQueueSubmitDelayedCallback` makes fewer than 64
+calls in a 12-minute gameplay run, and the per-draw deferred mutex is per list, so it causes no traffic
+between translators.
