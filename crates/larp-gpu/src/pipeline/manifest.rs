@@ -227,6 +227,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_INPUT_SHORT_SLEEP",
     "LARP_SERIAL_DETILE",
     "LARP_RT_HEAP_MEMO",
+    "LARP_VERTEX_DIFF",
 ];
 /// Nor do those with these prefixes.
 const RUNTIME_ONLY_PREFIXES: [&str; 3] = ["LARP_PRELOAD_", "LARP_LOG_", "LARP_FRAME_WARP"];
