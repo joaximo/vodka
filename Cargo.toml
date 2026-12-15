@@ -75,6 +75,7 @@ opt-level = 2
 debug = "line-tables-only"
 # Whole-program Fat LTO across crates (`larp-hle` <-> `larp-gpu` hot path).
 lto = "fat"
+codegen-units = 1
 
 # A local, machine-specific build: release plus one codegen unit, for a
 # binary that runs only on the CPU it was tuned for. With
