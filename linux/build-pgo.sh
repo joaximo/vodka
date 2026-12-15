@@ -2,19 +2,18 @@
 # Profile-guided optimisation of vodka.exe, cross-built from Linux.
 #
 #   bash linux/build-pgo.sh gen    instrumented build (+ timed dump hook) -> target-pgo-gen/
-#   bash linux/build-pgo.sh merge  .profraw files -> pgo/vodka.profdata
+#   bash linux/build-pgo.sh merge  raw profiles (pgo/raw/*) -> pgo/vodka.profdata
 #   bash linux/build-pgo.sh use    optimised build from pgo/vodka.profdata -> target-pgo-use/
 #
 # Run the instrumented exe with LLVM_PROFILE_FILE and optionally
-# LARP_PGO_RESET_AT_SECS / LARP_PGO_DUMP_AT_SECS (defaults 240 / 690). In the
-# tower's bottle /srv/games-incoming is read-only (bottles-lockdown), so use
-# LLVM_PROFILE_FILE=C:\Vodka\vodka-pgo-%p.dmp: games-test copies new *.dmp files
-# into the result folder after each run (tests/<id>/Vodka_vodka-pgo-<pid>.dmp).
+# LARP_PGO_RESET_AT_SECS / LARP_PGO_DUMP_AT_SECS (defaults 240 / 690), for
+# example LLVM_PROFILE_FILE=C:\Vodka\vodka-pgo-%p.profraw, in a folder the
+# game's Wine prefix can write. Copy the files into pgo/raw/ (or set PGO_PROFRAW).
 # The profile is only valid for the commit it was collected on: after any source
 # change, redo gen, collection, merge and use.
 #
 # Environment: PGO_PROFRAW (glob of raw profiles, default
-# /srv/games-installed/tests/vodka-pgo-gen-*/*vodka-pgo-*.dmp), PGO_PROFDATA (merged profile,
+# pgo/raw/*), PGO_PROFDATA (merged profile,
 # default pgo/vodka.profdata), RUSTFLAGS_BASE (default -C target-cpu=x86-64-v3).
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
@@ -45,7 +44,7 @@ case $1 in
         [[ -x $pd ]] || { echo "Missing $pd: rustup component add llvm-tools --toolchain $channel" >&2; exit 1; }
         shopt -s nullglob
         # shellcheck disable=SC2206
-        raws=(${PGO_PROFRAW:-/srv/games-installed/tests/vodka-pgo-gen-*/*vodka-pgo-*.dmp})
+        raws=(${PGO_PROFRAW:-$root/pgo/raw/*})
         [[ ${#raws[@]} -gt 0 ]] || { echo 'No raw profiles found (set PGO_PROFRAW).' >&2; exit 1; }
         mkdir -p -- "$(dirname -- "$profdata")"
         "$pd" merge -o "$profdata" "${raws[@]}"

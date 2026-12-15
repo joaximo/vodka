@@ -10,12 +10,12 @@ a run by killing the game, and the LLVM runtime writes only on a clean exit.
 ```sh
 export PATH=$HOME/.local/bin:$HOME/.cargo/bin:$PATH
 bash linux/build-pgo.sh gen     # target-pgo-gen/.../vodka.exe, instrumented
-# play 2-3 runs with LLVM_PROFILE_FILE=<writable dir>\vodka-pgo-%p.dmp
+# play 2-3 runs with LLVM_PROFILE_FILE=<writable dir>\vodka-pgo-%p.profraw, copy them to pgo/raw/
 bash linux/build-pgo.sh merge   # PGO_PROFRAW=<glob> to point at the raw files
 bash linux/build-pgo.sh use     # target-pgo-use/.../vodka.exe
 ```
 
-Notes from doing it on the tower:
+Notes from doing it on the measured rig (Wine, Ryzen 5 7600X):
 
 - `llvm-profdata` must be rustc's (`rustup component add llvm-tools`); the script finds it.
 - In this LLVM, mismatch warnings are on by default (`-pgo-warn-mismatch` no longer exists).
