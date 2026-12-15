@@ -263,6 +263,16 @@ fn mode() -> Mode {
 /// bound to, and has the layer's frame threads bound as they start. Called
 /// once, before any title code runs.
 pub fn start() {
+    // Under Wine a thread costs hundreds of µs to create: detile serially.
+    // `LARP_SERIAL_DETILE=0` keeps the helper threads, `=1` drops them
+    // anywhere (for A/B runs).
+    let serial = match std::env::var_os("LARP_SERIAL_DETILE") {
+        Some(v) if v == "0" => false,
+        Some(v) if v == "1" => true,
+        _ => larp_gpu::on_wine(),
+    };
+    tracing::debug!(serial, "large detiles {}", if serial { "on the calling thread" } else { "with helper threads" });
+    larp_formats::texture::set_serial_detile(serial);
     if let Some(mask) = bound_to() {
         larp_gpu::set_frame_threads(mask.count_ones() as usize);
         larp_gpu::on_frame_thread(frame_thread);

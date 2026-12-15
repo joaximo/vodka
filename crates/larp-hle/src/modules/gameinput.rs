@@ -43,6 +43,20 @@ pub(crate) use feedback::set_feedback_strength;
 use feedback::{Feedback, Motors};
 pub(crate) use mnk::aim_settings;
 
+/// The input threads' waits between polls: `larp_gpu::short_sleep`, which
+/// under Wine takes one `NtDelayExecution` where `std::thread::sleep` makes,
+/// sets, waits on and closes a timer (four wineserver requests a call).
+/// `LARP_INPUT_SHORT_SLEEP=0` uses `std::thread::sleep`, as before (for A/B
+/// runs).
+fn poll_sleep(wait: Duration) {
+    static SHORT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *SHORT.get_or_init(|| !std::env::var_os("LARP_INPUT_SHORT_SLEEP").is_some_and(|v| v == "0")) {
+        larp_gpu::short_sleep(wait);
+    } else {
+        std::thread::sleep(wait);
+    }
+}
+
 /// The F10 settings menu has the input.
 pub(crate) fn f10_open() -> bool {
     mnk::MENU_OPEN.load(Ordering::Relaxed)
@@ -1688,7 +1702,7 @@ impl Hub {
             larp_tracy::thread_name("gameinput: poll");
             super::placement::title_thread();
             loop {
-                std::thread::sleep(POLL);
+                poll_sleep(POLL);
                 hub.poll(&mut auto, &mut reports);
             }
         });
@@ -1697,7 +1711,7 @@ impl Hub {
             let mut last = Feedback::default();
             let mut previous = Vec::new();
             loop {
-                std::thread::sleep(POLL);
+                poll_sleep(POLL);
                 hub.rumble(&mut last, &mut previous);
             }
         });
@@ -2631,7 +2645,7 @@ mod host {
                 std::thread::spawn(|| {
                     larp_tracy::thread_name("gameinput: empty slots");
                     loop {
-                        std::thread::sleep(EMPTY_SLOT_RECHECK);
+                        super::poll_sleep(EMPTY_SLOT_RECHECK);
                         empty_slots();
                     }
                 });

@@ -31,7 +31,7 @@
 //! EXPRESS OR IMPLIED.
 
 use std::sync::LazyLock;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// A swizzle mode, by its hardware number (addrlib's `ADDR_SW_*` order).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -933,7 +933,8 @@ impl Layout {
         let unit_at = |u: usize| (u / tile_rows) * depth_pitch + (u % tile_rows) * bh * row_pitch;
         let total = depth as usize * m.height as usize * bytes;
         // The pitch checks above guarantee that consecutive slices do not overlap.
-        let wanted = if DETILE && units >= 8 && total >= PARALLEL_MIN_BYTES {
+        let serial = SERIAL_DETILE.load(Ordering::Relaxed);
+        let wanted = if DETILE && !serial && units >= 8 && total >= PARALLEL_MIN_BYTES {
             std::thread::available_parallelism()
                 .map_or(1, |n| n.get())
                 .min(4)
@@ -980,6 +981,16 @@ impl Layout {
         drop(helpers);
         Ok(())
     }
+}
+
+/// Whether large detiles stay on the calling thread (see [`set_serial_detile`]).
+static SERIAL_DETILE: AtomicBool = AtomicBool::new(false);
+
+/// Keeps large detiles on the calling thread, without helper threads. Under
+/// Wine, creating a thread costs hundreds of µs, and on a CPU that is
+/// already busy the helpers add no throughput. Set once, at startup.
+pub fn set_serial_detile(serial: bool) {
+    SERIAL_DETILE.store(serial, Ordering::Relaxed);
 }
 
 /// Process-wide budget of helper threads across concurrent large detiles.

@@ -15,6 +15,9 @@ long as the game runs. `larp-hle` already depends on `larp-gpu`, so the fix is t
 `larp_gpu::host::short_sleep(POLL)` there. A third sleep at ~2592 (`EMPTY_SLOT_RECHECK`) is worth
 the same change if it loops.
 
+**Done:** all three (the empty-slot recheck loops once a second) call `larp_gpu::short_sleep`.
+`LARP_INPUT_SHORT_SLEEP=0` goes back to `std::thread::sleep`.
+
 ## 2. Parallel detile under Wine (low priority)
 
 `larp-formats/src/texture.rs` ~931–976 spawns up to 3 scoped helper threads per mip of 16 MiB or
@@ -22,6 +25,10 @@ more. Thread creation under Wine costs hundreds of µs. On a CPU that is already
 helpers add no throughput. Option: `wanted = 1` under Wine, or a persistent pool. The Wine check is
 `larp_gpu::host::on_wine` (`host.rs` ~15153). `larp-formats` does not depend on `larp-gpu`, so pass
 the answer in, or give `larp-formats` its own check.
+
+**Done:** `larp_formats::texture::set_serial_detile` turns the helpers off; `placement::start`
+(`larp-hle`, before any title code) sets it to `larp_gpu::on_wine()`. `LARP_SERIAL_DETILE=0` keeps
+the helpers under Wine, `=1` drops them anywhere.
 
 ## 3. XTaskQueue delayed callbacks (not worth it here)
 

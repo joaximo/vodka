@@ -222,6 +222,10 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_LIGHTING_PROF",
     "LARP_P11_SPLIT",
     "LARP_RT_PHASE_BOOST",
+    // Per-list caching, coalescing and Wine wait A/B switches: none changes
+    // a pipeline description.
+    "LARP_INPUT_SHORT_SLEEP",
+    "LARP_SERIAL_DETILE",
 ];
 /// Nor do those with these prefixes.
 const RUNTIME_ONLY_PREFIXES: [&str; 3] = ["LARP_PRELOAD_", "LARP_LOG_", "LARP_FRAME_WARP"];
