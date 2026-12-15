@@ -25,7 +25,8 @@ Notes from doing it on the measured rig (Wine, Ryzen 5 7600X):
   optimised for size.
 - A profile only fits the commit it came from. Any source change: redo gen, collection, merge, use.
 
-Results: see the table in `../linux-cpu-tuning.md`.
+Results: release vs PGO in `../linux-cpu-tuning.md`. In short, 2.8% lower frame time at 8k draws,
+10th-percentile fps 40.3 → 44.5, and submit-thread `preparing` 6.0 → 5.6 ms.
 
 ## Next experiments (one variable at a time, A/B interleaved)
 

@@ -16,6 +16,18 @@ and the game is CPU-bound: frame rate falls as draws per frame rise
 | this branch + `LARP_THIN_THREADS=3` | 51.3 | 41.6 | 36.8 | 47.2 |
 | **this branch, defaults (4 translators under Wine)** | **51.9** | **42.1** | **40.6** | **48.3** |
 
+### PGO (`linux/build-pgo.sh`), interleaved A B A B A B, 3 runs each, same commit
+
+| Build | median fps | 10th pct | worst 5 s | preparing | frame time at 6k draws | at 8k draws |
+|---|---|---|---|---|---|---|
+| release | 48.5 | 40.3 | 36.2 | 6.03 ms | 19.59 ms | 21.17 ms |
+| **PGO** (profile from 3 gameplay runs) | **49.9** | **44.5** | **38.1** | **5.57 ms** | **19.45 ms** | **20.58 ms** |
+
+Averages of the three runs per build. At equal draws, PGO cuts frame time by 0.7% at 6k draws and 2.8% at 8k, below
+the 3% bar set beforehand. The tail is clearly better: the worst PGO run's 10th percentile (43.5 fps) is above the
+best release run's (42.6), and the cost per 1k draws falls from 0.69–0.96 ms to 0.53–0.60 ms in every run.
+No errors in any run. It is worth it for a local build. Remember that any source change needs a fresh profile.
+
 The run-level median of the second row is lower because that run spent more time in heavier scenes. Compared at
 equal draw counts it is about 6% faster than stock.
 
